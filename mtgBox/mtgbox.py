@@ -18,6 +18,7 @@ CARD_THICKNESS, SPARE_DEPTH = 0.305, 1.7
 ENDS = 2.0 # thickness of the top and bottom
 MARGIN = 3.0 # flat edge left around the art on each face
 LIP, LIP_HEIGHT = 1.2, 8.0
+RIDGE_AT, RIDGE_LENGTH, RIDGE_UP = 16.0, 12.0, 5.0 # the ridges that click: how far off center, how long, and how far up the lip
 SUNK = 0.6 # depth of the art
 POCKET = 1.0 # depth of an inlay's pocket
 ENGRAVED = 0.4 # depth of the grooves in an inlay's face
@@ -229,8 +230,8 @@ def piece(inlay, gap):
 
 
 class Box:
-    def __init__(self, art, cards=60, wall=3.0, lid=36.0, clearance=.15, gap=.1, inlays=False):
-        self.wall, self.lid, self.clearance, self.gap = wall, lid, clearance, gap
+    def __init__(self, art, cards=60, wall=3.0, lid=36.0, clearance=.15, click=.2, gap=.1, inlays=False):
+        self.wall, self.lid, self.clearance, self.click, self.gap = wall, lid, clearance, click, gap
         self.inside = (CARD[0] + ROOM, cards * CARD_THICKNESS + SPARE_DEPTH, CARD[1] + ROOM)
         self.outside = (self.inside[0] + 2 * wall, self.inside[1] + 2 * wall, self.inside[2] + 2 * ENDS)
         w, d, h = self.outside
@@ -251,6 +252,15 @@ class Box:
         '''An upright block, extra mm bigger all around than the space for the cards.'''
         return rounded(self.inside[0] + 2 * extra, self.inside[1] + 2 * extra, r).extrude(high - low).translate((0, 0, low))
 
+    def ridges(self, grow=0):
+        '''Low ridges on the front and back of the lip, sloped at 45 degrees. Grown a little, they cut the lid's grooves.'''
+        out, y, z = self.clearance + self.click + grow, self.inside[1] / 2 + LIP, self.seam + RIDGE_UP
+        long, flat = RIDGE_LENGTH / 2 + grow, .15 + grow
+        return Manifold.batch_boolean([Manifold.hull_points(
+            [(x + a * long, side * (y - .3), z + b * (flat + out + .3)) for a in (-1, 1) for b in (-1, 1)] +
+            [(x + a * (long - out), side * (y + out), z + b * flat) for a in (-1, 1) for b in (-1, 1)])
+            for x in (-RIDGE_AT, RIDGE_AT) for side in (-1, 1)], OpType.Add)
+
     def build(self):
         '''The body and the lid, both where they sit on the closed box.'''
         h, seam, c = self.outside[2], self.seam, self.clearance
@@ -264,8 +274,10 @@ class Box:
         whole -= Manifold.batch_boolean(cuts, OpType.Add)
         lid, body = whole.split_by_plane((0, 0, 1), seam)
         lip = self.column(LIP, seam - .5, seam + LIP_HEIGHT - .6, .5 + LIP) + self.column(LIP - .3, seam - .5, seam + LIP_HEIGHT, .2 + LIP)
+        if self.click: lip += self.ridges()
         body += lip - self.column(0, 0, h, .5)
         lid -= self.column(LIP + c, seam - 1, seam + LIP_HEIGHT + c, .5 + LIP + c)
+        if self.click: lid -= self.ridges(.1)
         return body, lid
 
     def pieces(self):
@@ -305,12 +317,14 @@ def main():
     parser.add_argument('--inlays', action='store_true', help='make pockets for colored symbols, and the pieces to fill them')
     parser.add_argument('--cards', type=int, default=60, help='how many unsleeved cards it holds (60)')
     parser.add_argument('--clearance', type=float, default=.15, help='gap between the lip and the lid in mm (0.15)')
+    parser.add_argument('--click', type=float, default=.2, help='how far the ridges on the lip reach into the lid in mm (0.2), or 0 for none')
     parser.add_argument('--gap', type=float, default=.1, help='gap around each inlay in mm (0.1)')
     parser.add_argument('--art', default=pathlib.Path.home() / '.cache' / 'mtgbox', help='folder the symbols are kept in after the first download')
     args = parser.parse_args()
+    if not 0 <= args.click <= .4: parser.error('--click has to be from 0 to 0.4, or the lid gets too thin')
     if args.cards < 40: parser.error('--cards has to be at least 40, or the sides are too narrow for the art')
 
-    box = Box(Art(args.art), args.cards, clearance=args.clearance, gap=args.gap, inlays=args.inlays)
+    box = Box(Art(args.art), args.cards, clearance=args.clearance, click=args.click, gap=args.gap, inlays=args.inlays)
     body, lid = box.build()
     folder = pathlib.Path(args.output)
     folder.mkdir(parents=True, exist_ok=True)

@@ -82,7 +82,7 @@ uv run qrCity/check.py city.3mf --save city
 
 ## mtgBox
 
-Makes a whole Magic: The Gathering deck box for unsleeved cards, with a lid that slides over a lip. Like `qrCity`, it's a command rather than a Fusion script, and needs [uv](https://docs.astral.sh/uv/).
+Makes a whole Magic: The Gathering deck box for unsleeved cards, with a lid that slides over a lip and clicks shut. Like `qrCity`, it's a command rather than a Fusion script, and needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv run mtgBox/mtgbox.py -o my-box
@@ -97,6 +97,7 @@ The border, lettering and rims are raised out of a lowered panel, and the symbol
 | `--inlays` | Makes the pockets, and one `inlays-<color>.3mf` for each color. |
 | `--cards` | How many unsleeved cards it holds. 60 by default, 40 at least. |
 | `--clearance` | Gap between the lip and the lid in mm. 0.15 by default; raise it if the lid is too tight. |
+| `--click` | How far the small ridges on the lip reach into the lid, in mm. 0.2 by default. Raise it for a firmer click, up to 0.4, or use 0 for no ridges. |
 | `--gap` | Gap around each inlay in mm. 0.1 by default; raise it if the pieces don't fit. |
 | `--art` | Folder the symbols are kept in after the first download. |
 
