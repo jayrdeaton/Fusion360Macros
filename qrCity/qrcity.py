@@ -9,7 +9,6 @@ from dataclasses import dataclass
 import segno
 from manifold3d import Manifold, OpType
 
-QUIET = 4 # light squares a scanner needs around the code
 PODIUM = 0.8 # mm of solid dark covering each whole square, which is what scans; the buildings stand on it
 OVERLAP = 0.05 # mm each podium square grows, so ones that only meet at a corner are joined
 ALLEY = 0.15 # how far walls stand in from the edge of their squares, in squares
@@ -57,11 +56,11 @@ def read_code(text, error):
 
 
 class City:
-    def __init__(self, text, seed=1, module=4.0, error='h', distance=350.0, tilt=8.0, tallest=40.0, landmarks=None, base=2.0):
+    def __init__(self, text, seed=1, module=4.0, error='h', distance=350.0, tilt=8.0, tallest=40.0, landmarks=None, base=2.0, border=2.0):
         self.random = random.Random(seed)
         self.dark, self.count = read_code(text, error)
         self.module, self.distance, self.tilt, self.tallest, self.landmarks, self.base = module, distance, math.radians(tilt), tallest, landmarks, base
-        self.inset = ALLEY * module
+        self.inset, self.border = ALLEY * module, border
         if landmarks is None: self.landmarks = round(self.count ** 2 / SQUARES_PER_LANDMARK)
         self.buildings = self.plan()
 
@@ -201,7 +200,7 @@ class City:
         m, z = self.module, self.base
         ground = [box(x * m - OVERLAP, y * m - OVERLAP, z, (x + 1) * m + OVERLAP, (y + 1) * m + OVERLAP, z + PODIUM) for x, y in self.dark]
         city = union(ground + [s for b in self.buildings for s in self.solids(b)]) - union([c for b in self.buildings for c in self.openings(b)])
-        low, high = -QUIET * m, (self.count + QUIET) * m
+        low, high = -self.border * m, (self.count + self.border) * m
         return box(low, low, 0, high, high, z), city
 
 
@@ -237,13 +236,15 @@ def main():
     parser.add_argument('--tallest', type=float, default=40, help='tallest building in mm (40)')
     parser.add_argument('--landmarks', type=int, help='how many tall downtown towers (by default, more for a bigger code)')
     parser.add_argument('--base', type=float, default=2, help='thickness of the light base in mm (2)')
+    parser.add_argument('--border', type=float, default=2, help='width of the light border in squares (2). The QR standard asks for 4')
     args = parser.parse_args()
+    if args.border < 0.5: parser.error('--border has to be at least 0.5 squares')
     if args.module < 3.2: parser.error('--module has to be at least 3.2 mm, or the smallest buildings are too thin to print')
 
-    city = City(args.text, args.seed, args.module, args.error, args.distance, args.tilt, args.tallest, args.landmarks, args.base)
+    city = City(args.text, args.seed, args.module, args.error, args.distance, args.tilt, args.tallest, args.landmarks, args.base, args.border)
     base, buildings = city.build()
     save_3mf(args.output, base, buildings)
-    side = (city.count + 2 * QUIET) * args.module
+    side = (city.count + 2 * args.border) * args.module
     print(f'{args.output}: {city.count} x {city.count} squares, {side:.0f} x {side:.0f} mm, {len(city.buildings)} buildings, tallest {max(b.height for b in city.buildings):.0f} mm, {buildings.num_tri()} triangles')
     print(f'Change from light to dark filament at {args.base:g} mm.')
 

@@ -69,6 +69,7 @@ The 3MF holds two parts, a light base and a dark city, which meet at one height.
 | `--error` | Error correction, `l`, `m`, `q` or `h`. `h`, the strongest, is the default and scans best at an angle. |
 | `--distance`, `--tilt` | How far away, in mm, and how far off straight down it should scan. They set how tall ordinary buildings can be. |
 | `--tallest`, `--landmarks` | The height of the downtown towers in mm, and how many there are. |
+| `--border` | Width of the light border in squares. 2 by default. The QR standard asks for 4, so widen it if a scanner has trouble. |
 | `--base` | Thickness of the light base in mm, which is where the filament changes. |
 
 Shorter text makes a smaller code. A web address with nothing after the domain is put in capitals, which opens the same site and packs into fewer squares.
