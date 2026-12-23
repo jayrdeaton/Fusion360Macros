@@ -79,3 +79,27 @@ To check a city before printing, `check.py` renders it as a phone would see it, 
 ```bash
 uv run qrCity/check.py city.3mf --save city
 ```
+
+## mtgBox
+
+Makes a whole Magic: The Gathering deck box for unsleeved cards, with a lid that slides over a lip. Like `qrCity`, it's a command rather than a Fusion script, and needs [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv run mtgBox/mtgbox.py -o my-box
+uv run mtgBox/mtgbox.py -o my-box --inlays
+```
+
+The border, lettering and rims are raised out of a lowered panel, and the symbols are sunk into them. With `--inlays`, the mana symbols and the planeswalker symbols on the front and back become pockets, with separate pieces to print in other colors and glue in.
+
+| Option | What it does |
+| --- | --- |
+| `-o` | Folder to save into. `mtg-box` by default. |
+| `--inlays` | Makes the pockets, and one `inlays-<color>.3mf` for each color. |
+| `--cards` | How many unsleeved cards it holds. 60 by default, 40 at least. |
+| `--clearance` | Gap between the lip and the lid in mm. 0.15 by default; raise it if the lid is too tight. |
+| `--gap` | Gap around each inlay in mm. 0.1 by default; raise it if the pieces don't fit. |
+| `--art` | Folder the symbols are kept in after the first download. |
+
+`box.3mf` has the body and the lid as separate objects, both already the right way up to print (the lid upside down). No supports are needed.
+
+The symbols come from [Mana](https://github.com/andrewgioia/mana) and are downloaded on the first run. They're copyright Wizards of the Coast, so they aren't in this repo.
