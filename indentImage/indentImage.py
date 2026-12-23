@@ -6,6 +6,7 @@ import adsk.core, adsk.fusion
 
 COMMAND_ID = 'jayrdeatonIndentImage'
 SLANTED = 'Slanted (45 degrees, no overhangs)'
+BOTH_WAYS = 'Both ways (prints either way up)'
 STRAIGHT = 'Straight'
 PLACE_ONLY = 'Place only (no cut)'
 UPS = {'+Z': (0, 0, 1), '-Z': (0, 0, -1), '+Y': (0, 1, 0), '-Y': (0, -1, 0), '+X': (1, 0, 0), '-X': (-1, 0, 0)}
@@ -204,11 +205,34 @@ def place_only(place):
     return place_image(**{**place, 'face': face, 'up': up})[3]
 
 
-def indent_image(face, svg, up, width, depth, slanted=True, invert=False, angle=0, right=0, above=0):
-    '''Cut the image into the face. Lengths are in cm, as everywhere in Fusion's API. Returns the cut and whether it fits.'''
+def sweep_cut(component, body, ink, start, vector, name):
+    '''Cut the ink out of one body along the vector.'''
+    path_sketch = component.sketches.add(component.xYConstructionPlane)
+    path_sketch.name = f'{name} cut direction'
+    line = path_sketch.sketchCurves.sketchLines.addByTwoPoints(
+        path_sketch.modelToSketchSpace(as_point(start)), path_sketch.modelToSketchSpace(as_point(added(start, vector))))
+    path_sketch.isVisible = False
+
+    sweeps = component.features.sweepFeatures
+    settings = sweeps.createInput(ink, component.features.createPath(line, False), adsk.fusion.FeatureOperations.CutFeatureOperation)
+    settings.orientation = adsk.fusion.SweepOrientationTypes.ParallelOrientationType
+    settings.participantBodies = [body]
+    cut = sweeps.add(settings)
+    if not cut: raise ValueError('Fusion could not make the cut. A simpler SVG usually fixes it.')
+    cut.name = f'Indent {name}'
+    return cut
+
+
+def indent_image(face, svg, up, width, depth, style=SLANTED, invert=False, angle=0, right=0, above=0):
+    '''Cut the image into the face. Lengths are in cm, as everywhere in Fusion's API. Returns the cut and whether it fits.
+
+    Both ways cuts the body slanting down and a copy of it slanting up, then joins the two. That leaves only what both
+    cuts remove, so every edge that would overhang slopes, printed upright or upside down.'''
     face, up = native(face, up)
     body, component = face.body, face.body.parentComponent
-    vector = cut_vector(face_normal(face), up, depth, slanted)
+    normal = face_normal(face)
+    vectors = [cut_vector(normal, up, depth, style != STRAIGHT)]
+    if style == BOTH_WAYS: vectors.append(cut_vector(normal, scaled(up, -1), depth, True))
     sketch, center, _, fits = place_image(face, svg, up, width, angle, right, above)
 
     profiles = list(sketch.profiles)
@@ -217,19 +241,17 @@ def indent_image(face, svg, up, width, depth, slanted=True, invert=False, angle=
     for i in ink_indexes([outline(p) for p in profiles], invert): ink.add(profiles[i])
     if ink.count == 0: raise ValueError('Nothing is left to cut. Try it without Invert.')
 
-    path_sketch = component.sketches.add(component.xYConstructionPlane)
-    path_sketch.name = f'{sketch.name} cut direction'
-    line = path_sketch.sketchCurves.sketchLines.addByTwoPoints(
-        path_sketch.modelToSketchSpace(as_point(center)), path_sketch.modelToSketchSpace(as_point(added(center, vector))))
-
-    sweeps = component.features.sweepFeatures
-    settings = sweeps.createInput(ink, component.features.createPath(line, False), adsk.fusion.FeatureOperations.CutFeatureOperation)
-    settings.orientation = adsk.fusion.SweepOrientationTypes.ParallelOrientationType
-    settings.participantBodies = [body]
-    cut = sweeps.add(settings)
-    if not cut: raise ValueError('Fusion could not make the cut. A simpler SVG usually fixes it.')
-    cut.name = f'Indent {sketch.name}'
-    sketch.isVisible = path_sketch.isVisible = False
+    bodies = [body]
+    if len(vectors) > 1:
+        copied = component.features.copyPasteBodies.add(body)
+        if not copied: raise ValueError('Fusion could not copy the body for a Both ways cut.')
+        bodies.append(copied.bodies.item(0))
+    for target, vector in zip(bodies, vectors): cut = sweep_cut(component, target, ink, center, vector, sketch.name)
+    if len(bodies) > 1:
+        tools = adsk.core.ObjectCollection.create()
+        tools.add(bodies[1])
+        cut = component.features.combineFeatures.add(component.features.combineFeatures.createInput(body, tools))
+    sketch.isVisible = False
     return cut, fits
 
 
@@ -242,7 +264,7 @@ def read(inputs):
     return {
         'face': adsk.fusion.BRepFace.cast(inputs.itemById('face').selection(0).entity), 'svg': svg_path,
         'up': UPS[picked('up')], 'width': value('width'), 'angle': value('angle'), 'right': value('right'), 'above': value('above')
-    }, None if picked('style') == PLACE_ONLY else {'depth': value('depth'), 'slanted': picked('style') == SLANTED, 'invert': value('invert')}
+    }, None if picked('style') == PLACE_ONLY else {'depth': value('depth'), 'style': picked('style'), 'invert': value('invert')}
 
 
 class Created(adsk.core.CommandCreatedEventHandler):
@@ -255,7 +277,7 @@ class Created(adsk.core.CommandCreatedEventHandler):
             face.addSelectionFilter('PlanarFaces')
             face.setSelectionLimits(1, 1)
             style = inputs.addDropDownCommandInput('style', 'Cut', adsk.core.DropDownStyles.TextListDropDownStyle)
-            for name in (SLANTED, STRAIGHT, PLACE_ONLY): style.listItems.add(name, name == SLANTED)
+            for name in (SLANTED, BOTH_WAYS, STRAIGHT, PLACE_ONLY): style.listItems.add(name, name == SLANTED)
             up = inputs.addDropDownCommandInput('up', 'Up when printed', adsk.core.DropDownStyles.TextListDropDownStyle)
             y_up = adsk.core.Application.get().preferences.generalPreferences.defaultModelingOrientation == adsk.core.DefaultModelingOrientations.YUpModelingOrientation
             for name in UPS: up.listItems.add(name, name == ('+Y' if y_up else '+Z'))

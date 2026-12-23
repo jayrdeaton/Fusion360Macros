@@ -1,0 +1,10 @@
+{
+	"autodeskProduct":	"Fusion360",
+	"type":	"script",
+	"author":	"Jay Deaton",
+	"description":	{
+		"":	"Split a hollow box into a body and a lid that fit together with a lip"
+	},
+	"supportedOS":	"windows|mac",
+	"editEnabled":	true
+}
