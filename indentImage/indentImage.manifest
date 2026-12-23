@@ -1,0 +1,10 @@
+{
+	"autodeskProduct":	"Fusion360",
+	"type":	"script",
+	"author":	"Jay Deaton",
+	"description":	{
+		"":	"Indent an SVG into a flat face, slanted so it prints without overhangs"
+	},
+	"supportedOS":	"windows|mac",
+	"editEnabled":	true
+}
