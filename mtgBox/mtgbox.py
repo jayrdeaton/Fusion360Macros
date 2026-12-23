@@ -20,7 +20,8 @@ MARGIN = 3.0 # flat edge left around the art on each face
 LIP, LIP_HEIGHT = 1.2, 8.0
 SUNK = 0.6 # depth of the art
 POCKET = 1.0 # depth of an inlay's pocket
-ENGRAVED = 0.4 # depth of the symbol in an inlay disc
+ENGRAVED = 0.4 # depth of the grooves in an inlay's face
+MEDALLION = 6.7 # radius of the disc around a mana symbol
 COLORS = {'white': '#F4F1E4', 'blue': '#1E73BE', 'black': '#2A2A2A', 'red': '#D3302F', 'green': '#2E8B46', 'gold': '#D9A520'}
 SYMBOLS = {'white': 'w', 'blue': 'u', 'black': 'b', 'red': 'r', 'green': 'g'}
 
@@ -143,7 +144,7 @@ class Inlay:
     symbol: Shape
     outline: Shape # the piece's shape
     at: complex
-    engraved: bool # a disc with the symbol cut into it, against a piece in the shape of the symbol
+    grooves: Shape = field(default_factory=Shape) # the gaps in the symbol, cut into the piece's face
 
 
 @dataclass
@@ -153,14 +154,31 @@ class Face:
     inlays: list = field(default_factory=list)
 
 
-def medallion(art, color, at, r=6.0):
-    '''A mana symbol on a disc, with a rim around it.'''
-    return Inlay(color, fit_square(art.symbols[color], r * 1.5, at), disc(r - .9, at), at, True)
+def filled(shape):
+    '''The shape without its holes.'''
+    return join(Shape.even_odd(p) for p in shape.to_polygons())
+
+
+def whole(symbol):
+    '''One printable outline that takes in every part of a symbol: gaps are closed just enough to join them, and needle tips dropped.'''
+    for reach in np.arange(.25, 2, .05):
+        shape = filled(symbol.offset(reach).offset(-reach)).offset(-.2).offset(.2).simplify(.01)
+        if len(shape.decompose()) == 1: return shape
+    raise ValueError('the symbol has parts too far apart to join')
+
+
+def medallion(art, color, at):
+    '''A mana symbol, for the middle of a raised disc.'''
+    symbol = fit_square(art.symbols[color], MEDALLION * 1.6, at)
+    outline = whole(symbol)
+    # drop specks, and widen the thin lines so they print
+    grooves = join(p for p in (outline - symbol).decompose() if p.area() > .1).offset(.07) ^ outline
+    return Inlay(color, symbol, outline, at, grooves)
 
 
 def walker_plaque(art, at, height):
     shape = fit(art.walker, at, height=height).offset(-.2).offset(.2) # drops the needle tips, which wouldn't print
-    return Inlay('gold', shape, shape, at, False)
+    return Inlay('gold', shape, shape, at)
 
 
 def front(art, w, h, seam):
@@ -170,15 +188,15 @@ def front(art, w, h, seam):
     rows = [('white', -14.5, 0), ('blue', 0, 0), ('black', 14.5, 0), ('red', -7.25, 1), ('green', 7.25, 1)]
     inlays = [walker_plaque(art, plaque, 19)] + [medallion(art, c, complex(x, 7 - tall / 2 + (1 - row) * 13.4)) for c, x, row in rows]
     flowers = [rosette(complex(x, y), 4.2, 1.8) for x in (18, -18) for y in (plaque.imag, 7.4 - tall / 2)]
-    return Face(rounded(w, h, 1.5), join([edge, art.stacked(inside - 3.6, complex(0, .9)), disc(11.5, plaque)] + [disc(6, i.at) for i in inlays[1:]] + flowers), inlays)
+    return Face(rounded(w, h, 1.5), join([edge, art.stacked(inside - 3.6, complex(0, .9)), disc(11.5, plaque)] + [disc(MEDALLION, i.at) for i in inlays[1:]] + flowers), inlays)
 
 
 def back(art, w, h, seam):
     '''The logo on the lid, and the five colors around the planeswalker symbol, as on the back of a card.'''
     edge, inside, tall = border(w, h)
-    middle = complex(0, seam - .5 - 6 - 17)
+    middle = complex(0, seam - .5 - MEDALLION - 17)
     inlays = [walker_plaque(art, middle, 15.5)] + [medallion(art, c, middle + cmath.rect(17, math.radians(90 - 72 * i))) for i, c in enumerate(SYMBOLS)]
-    return Face(rounded(w, h, 1.5), join([edge, art.stacked(inside - 3.6, complex(0, (seam + tall / 2) / 2)), disc(9.5, middle)] + [disc(6, i.at) for i in inlays[1:]]), inlays)
+    return Face(rounded(w, h, 1.5), join([edge, art.stacked(inside - 3.6, complex(0, (seam + tall / 2) / 2)), disc(9.5, middle)] + [disc(MEDALLION, i.at) for i in inlays[1:]]), inlays)
 
 
 def side(art, w, h, seam):
@@ -207,7 +225,7 @@ def sloped(shape, depth):
 def piece(inlay, gap):
     '''An inlay's separate part, in its place on the face: the pocket's shape, a little smaller all around.'''
     solid = sloped(inlay.outline.offset(-gap), POCKET - .1).trim_by_plane((0, 0, -1), 0)
-    return solid - inlay.symbol.extrude(1).translate((0, 0, -ENGRAVED)) if inlay.engraved else solid
+    return solid - inlay.grooves.extrude(1).translate((0, 0, -ENGRAVED))
 
 
 class Box:
@@ -255,9 +273,8 @@ class Box:
         for face, right, out in self.faces:
             for i in face.inlays:
                 solid = piece(i, self.gap)
-                flat = solid.translate((-i.at.real, -i.at.imag, 0))
-                # a disc prints with its engraving up, a cut out symbol with its face on the bed
-                yield i.color, self.onto(solid, right, out), flat if i.engraved else flat.rotate((0, 180, 0))
+                # it prints with its face, the widest part, on the bed
+                yield i.color, self.onto(solid, right, out), solid.translate((-i.at.real, -i.at.imag, 0)).rotate((0, 180, 0))
 
 
 def on_bed(solid, x=0, y=0):

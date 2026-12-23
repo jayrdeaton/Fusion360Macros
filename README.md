@@ -89,7 +89,7 @@ uv run mtgBox/mtgbox.py -o my-box
 uv run mtgBox/mtgbox.py -o my-box --inlays
 ```
 
-The border, lettering and rims are raised out of a lowered panel, and the symbols are sunk into them. With `--inlays`, the mana symbols and the planeswalker symbols on the front and back become pockets, with separate pieces to print in other colors and glue in.
+The border, lettering and rims are raised out of a lowered panel, and the symbols are sunk into them. With `--inlays`, the mana symbols and the planeswalker symbols on the front and back become pockets, with separate pieces to print in other colors and glue in. Each piece is the shape of its symbol, in one part: the gaps inside a symbol are grooves in its face. They print face down, as saved.
 
 | Option | What it does |
 | --- | --- |
